@@ -72,6 +72,12 @@ export const TEXT = {
   turnOff: { en: 'Turn off', fr: 'Éteindre', de: 'Ausschalten', es: 'Apagar' },
   switchedOn: { en: 'Turned on', fr: 'Allumé', de: 'Eingeschaltet', es: 'Encendido' },
   switchedOff: { en: 'Turned off', fr: 'Éteint', de: 'Ausgeschaltet', es: 'Apagado' },
+  unknownAction: {
+    en: 'This button is no longer known: reload the dashboard.',
+    fr: "Ce bouton n'est plus connu : rechargez le tableau de bord.",
+    de: 'Diese Taste ist nicht mehr bekannt: Lade das Dashboard neu.',
+    es: 'Este botón ya no se reconoce: vuelva a cargar el panel.',
+  },
   presetSet: { en: 'Mode: ', fr: 'Mode : ', de: 'Modus: ', es: 'Modo: ' },
 };
 
@@ -284,7 +290,7 @@ async function action(hub, { actionKey, params = {}, settings }) {
     await hub.switchPower(device, on);
     return { message: on ? TEXT.switchedOn : TEXT.switchedOff };
   }
-  throw new Error(`Unknown action ${actionKey}`);
+  throw new ActionFailure(TEXT.unknownAction);
 }
 
 export const WIDGETS = {

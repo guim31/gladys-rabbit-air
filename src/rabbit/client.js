@@ -178,14 +178,19 @@ export class RabbitClient {
           done: (value) => finish(value),
           fail: (err) => {
             clearTimeout(timer);
-            this.waiter = null;
+            // A late send error must not clear the waiter of the next try.
+            if (this.waiter === waiter) {
+              this.waiter = null;
+            }
             reject(err);
           },
         };
         const finish = (value) => {
           clearTimeout(timer);
           undecryptable += waiter.undecryptable;
-          this.waiter = null;
+          if (this.waiter === waiter) {
+            this.waiter = null;
+          }
           resolve(value);
         };
         this.waiter = waiter;

@@ -116,6 +116,18 @@ export const ACTION_TEXT = {
     de: 'Dieser Luftreiniger ist unbekannt: Prüfe seine Adresse und seinen Zugriffstoken in der Integration.',
     es: 'Este purificador es desconocido: compruebe su dirección y su token de acceso en la integración.',
   },
+  refused: {
+    en: 'The purifier refused the command.',
+    fr: 'Le purificateur a refusé la commande.',
+    de: 'Der Luftreiniger hat den Befehl abgelehnt.',
+    es: 'El purificador ha rechazado la orden.',
+  },
+  unsupported: {
+    en: 'This purifier does not take this setting.',
+    fr: 'Ce purificateur ne prend pas ce réglage.',
+    de: 'Dieser Luftreiniger unterstützt diese Einstellung nicht.',
+    es: 'Este purificador no admite este ajuste.',
+  },
   unreachable: {
     en: 'The purifier does not answer: ',
     fr: 'Le purificateur ne répond pas : ',

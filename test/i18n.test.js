@@ -131,7 +131,7 @@ test('the catalog name is the same everywhere, the description holds 10 to 100 c
 });
 
 test('every message table of the code has the four languages', () => {
-  const longMessages = new Set(['pick', 'unknown']);
+  const longMessages = new Set(['pick', 'unknown', 'unknownAction']);
   const found = [
     ...problems(INIT_FAILED, 'INIT_FAILED', MAX.message),
     ...Object.entries(CONNECTION_TEXT).flatMap(([key, value]) =>

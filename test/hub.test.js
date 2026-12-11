@@ -169,7 +169,7 @@ test('commands: power, mode, speed, ionizer, lock, lights; the state follows', a
   assert.equal(last(world, a2, FEATURE_KEYS.SPEED), 0);
 });
 
-test('a value the purifier does not take is not sent', async (t) => {
+test('a value the purifier does not take is not sent, and fails in red', async (t) => {
   const a3 = new FakeRabbit(A3, '192.0.2.10');
   const world = await createdWorld(t, { devices: [a3] });
   const ack = await world.fake.setValue(
@@ -177,8 +177,59 @@ test('a value the purifier does not take is not sent', async (t) => {
     findFeature(world, a3, FEATURE_KEYS.MODE),
     'pollen',
   );
-  assert.equal(ack.success, true);
+  assert.equal(ack.success, false);
+  assert.match(ack.error.fr, /ne prend pas ce réglage/);
   assert.deepEqual(a3.writes, []);
+});
+
+test('a command the purifier refuses is red, and the purifier stays reachable', async (t) => {
+  const a3 = new FakeRabbit(A3, '192.0.2.10');
+  const world = await createdWorld(t, { devices: [a3] });
+  const transports = world.fake.transports.length;
+  a3.refuse = 1;
+  const ack = await world.fake.setValue(
+    findDevice(world, a3),
+    findFeature(world, a3, FEATURE_KEYS.POWER),
+    0,
+  );
+  assert.equal(ack.success, false);
+  assert.match(ack.error.en, /refused the command/);
+  assert.equal(world.fake.transports.length, transports, 'no unreachable badge');
+  assert.deepEqual(world.fake.connectionStatus, { connected: true });
+});
+
+test('a Gladys failure at start still starts the reading timer', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const a3 = new FakeRabbit(A3, '192.0.2.10');
+  const world = await createWorld({ devices: [a3], timers: true, connect: false });
+  t.after(() => world.app.stop());
+  const refusal = t.mock.method(world.gladys, 'publishDiscoveredDevices', async () => {
+    throw new Error('Gladys is restarting');
+  });
+  await world.gladys.connect();
+  await world.app.ready;
+  refusal.mock.restore();
+  const reads = a3.received.length;
+  t.mock.timers.tick(30_000);
+  await world.hub.idle();
+  assert.ok(a3.received.length > reads, 'the timer reads the purifier');
+  assert.equal(world.fake.discoveredDevices.length, 1);
+});
+
+test('a refused trigger event goes again at the next read', async (t) => {
+  const a3 = new FakeRabbit(A3, '192.0.2.10');
+  const world = await createdWorld(t, { devices: [a3] });
+  a3.state.filter_replacement = true;
+  const refusal = t.mock.method(world.gladys, 'publishSceneEvent', async () => {
+    throw new Error('Gladys is restarting');
+  });
+  await world.hub.pollAll().catch(() => {});
+  refusal.mock.restore();
+  await world.hub.pollAll();
+  assert.deepEqual(
+    world.fake.sceneEvents.map((event) => event.data.item),
+    ['filter-replacement'],
+  );
 });
 
 test('a command to a purifier that does not answer fails in red', async (t) => {
@@ -263,6 +314,27 @@ test('boost: turbo, then back to the previous mode and speed', async (t) => {
   await world.hub.pollAll();
   assert.equal(a3.writes.length, 1, 'not over yet');
   now += 21 * 60_000;
+  await world.hub.pollAll();
+  await world.hub.idle();
+  assert.deepEqual(a3.writes.at(-1), { power: true, mode: 2, speed: 4 });
+  assert.equal(world.hub.boosts.size, 0);
+});
+
+test('boost: an end refused by the purifier is tried again at the next read', async (t) => {
+  let now = Date.UTC(2026, 0, 15, 8, 0, 0);
+  const a3 = new FakeRabbit(A3, '192.0.2.10');
+  const world = await createdWorld(t, { devices: [a3], now: () => now });
+  await world.fake.sceneAction('boost', { device: deviceExternalId(world.gladys, a3), minutes: 5 });
+  await world.hub.idle();
+  now += 6 * 60_000;
+  // The read goes through, the command that ends the boost is refused once.
+  const answer = a3.answer.bind(a3);
+  let refusals = 1;
+  a3.answer = (request) =>
+    request.data && refusals-- > 0 ? { id: request.id, error: 1 } : answer(request);
+  await world.hub.pollAll();
+  await world.hub.idle();
+  assert.equal(world.hub.boosts.size, 1, 'kept while the purifier stays in turbo');
   await world.hub.pollAll();
   await world.hub.idle();
   assert.deepEqual(a3.writes.at(-1), { power: true, mode: 2, speed: 4 });

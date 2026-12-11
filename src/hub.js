@@ -93,15 +93,22 @@ export class RabbitHub {
     this.config = config;
     await this.restore();
     this.syncLinks();
-    await this.readAll();
-    await this.publishEverything();
-    this.startTimers();
+    try {
+      await this.readAll();
+      await this.publishEverything();
+    } finally {
+      // A Gladys hiccup at start must not leave the purifiers unread.
+      this.startTimers();
+    }
   }
 
   /** Gladys came back (restart, network): it may have lost what was published. */
   async resync(config) {
     this.config = config;
     this.gladys.forgetPublishedStates();
+    if (!this.pollTimer) {
+      this.startTimers();
+    }
     await this.publishEverything();
     this.gladysRecovered();
   }
@@ -232,6 +239,12 @@ export class RabbitHub {
         this.track(link.client.close());
         this.problems.recover(`link:${key}`);
         this.links.delete(key);
+        const record = !purifier && link.deviceId ? this.records.get(link.deviceId) : null;
+        if (record && record.reachable !== false) {
+          // No longer in the configuration: no longer read, so no longer "local".
+          record.reachable = false;
+          this.track(this.publishTransports([record]));
+        }
       } else {
         link.slot = purifier.slot;
       }
@@ -359,7 +372,7 @@ export class RabbitHub {
       state,
       reachable: true,
     });
-    if (structureChanged || moved) {
+    if (structureChanged || moved || this.devicesDirty) {
       await this.save();
       await this.publishDevices();
     }
@@ -376,6 +389,10 @@ export class RabbitHub {
   }
 
   async linkFailed(link, err) {
+    if (this.links.get(link.key) !== link) {
+      // A link replaced by a configuration change: its failures are not news.
+      return;
+    }
     link.problem = err?.code ?? 'unknown';
     this.problems.fail(
       `link:${link.key}`,
@@ -387,7 +404,9 @@ export class RabbitHub {
       await this.publishTransports([record]);
       await this.publishConnectionStatus();
       this.requestWidgetRefresh();
-    } else if (!record) {
+    } else if (!record && !link.failedOnce) {
+      // Said once per link: the status does not change at every failed read.
+      link.failedOnce = true;
       await this.publishConnectionStatus();
     }
   }
@@ -399,7 +418,10 @@ export class RabbitHub {
       .filter((record) => record.state)
       .map((record) => buildDevice(this.gladys, record, this.config.language));
     if (devices.length > 0) {
+      // Until Gladys took them, every read tries again.
+      this.devicesDirty = true;
       await this.gladys.publishDiscoveredDevices(devices);
+      this.devicesDirty = false;
     }
   }
 
@@ -486,19 +508,28 @@ export class RabbitHub {
     try {
       await link.client.setState(data);
     } catch (err) {
+      // An `error` answer is a refusal from a purifier that is there.
+      if (err?.code === 'PROTOCOL') {
+        throw new ActionFailure(ACTION_TEXT.refused);
+      }
       await this.linkFailed(link, err);
       throw new ActionFailure(unreachableMessage(err?.code));
     }
     // Shown at once; the purifier is read again once it applied the change
     // (one setting often moves others: the mode changes the speed).
     record.state = applyCommand(record.state, data);
-    await this.publishStates(record);
-    this.requestWidgetRefresh();
     this.track(
       new Promise((resolve) => {
         setTimeout(resolve, this.timings.settleMs);
       }).then(() => this.refresh(link)),
     );
+    // The command went through: a Gladys hiccup is not the user's failure.
+    try {
+      await this.publishStates(record);
+    } catch (err) {
+      this.backgroundFailed(err);
+    }
+    this.requestWidgetRefresh();
   }
 
   async setValue(device, feature, value) {
@@ -513,7 +544,7 @@ export class RabbitHub {
     } catch (err) {
       if (err instanceof UnsupportedError) {
         logger.warn(`${this.label(record)}: ${err.message}`);
-        return;
+        throw new ActionFailure(ACTION_TEXT.unsupported);
       }
       throw err;
     }
@@ -628,7 +659,9 @@ export class RabbitHub {
     try {
       await this.send(record, data);
     } catch {
-      // Logged by linkFailed; the purifier stays in turbo, as the app would.
+      // Logged by linkFailed. Still in turbo: try again at the next read.
+      this.scheduleBoost(record.deviceId, boost);
+      await this.save();
     }
   }
 
@@ -667,8 +700,6 @@ export class RabbitHub {
       if (record.alerts.has(item)) {
         continue;
       }
-      record.alerts.add(item);
-      dirty = true;
       logger.info(
         `${this.label(record)}: ${MAINTENANCE_TEXT.en[item]}${fault ? ` (${fault})` : ''}`,
       );
@@ -677,6 +708,9 @@ export class RabbitHub {
         item,
         message: maintenanceMessage(this.label(record), item, fault, this.config.language),
       });
+      // Remembered once Gladys took it: a refused event goes again at the next read.
+      record.alerts.add(item);
+      dirty = true;
     }
     if (dirty) {
       await this.save();

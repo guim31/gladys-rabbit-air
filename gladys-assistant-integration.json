@@ -417,7 +417,7 @@
         "de": "Lässt den Luftreiniger eine Weile im Turbo laufen und stellt dann Modus und Stufe von vorher wieder her (oder aus), außer jemand hat ihn inzwischen geändert.",
         "es": "Pone el purificador en turbo un tiempo y luego le devuelve su modo y velocidad anteriores (o apagado), salvo si alguien lo ha cambiado mientras tanto."
       },
-      "timeout_seconds": 20,
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
@@ -572,7 +572,7 @@
           ]
         }
       ],
-      "action_timeout_seconds": 20
+      "action_timeout_seconds": 30
     }
   ]
 }

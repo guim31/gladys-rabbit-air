@@ -15,10 +15,6 @@ import { WIDGETS } from './widgets.js';
 
 const logger = createLogger({ name: 'rabbit-air-app' });
 
-// The fallback onPoll skips a purifier read less than half a period ago by
-// the hub's own timer.
-const recentlyRead = new WeakMap();
-
 /**
  * @param {object} gladys GladysIntegration instance
  * @param {object} [options] test seams: store, createSocket, timers, timings, clientTimings, now
@@ -89,11 +85,11 @@ export function registerHandlers(gladys, options = {}) {
       if (!link) {
         return;
       }
-      const last = recentlyRead.get(link) ?? 0;
+      // Skips a purifier the hub's own timer read less than half a period ago.
+      const last = link.lastRead ?? 0;
       if (hub.now() - last < (hub.config.pollSeconds * 1000) / 2) {
         return;
       }
-      recentlyRead.set(link, hub.now());
       await hub.refresh(link);
     }),
   );
