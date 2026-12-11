@@ -209,11 +209,13 @@ test('a Gladys failure at start still starts the reading timer', async (t) => {
   await world.gladys.connect();
   await world.app.ready;
   refusal.mock.restore();
+  assert.equal(world.fake.connectionStatus.connected, false, 'initialization failed');
   const reads = a3.received.length;
   t.mock.timers.tick(30_000);
   await world.hub.idle();
   assert.ok(a3.received.length > reads, 'the timer reads the purifier');
   assert.equal(world.fake.discoveredDevices.length, 1);
+  assert.deepEqual(world.fake.connectionStatus, { connected: true });
 });
 
 test('a refused trigger event goes again at the next read', async (t) => {
@@ -335,6 +337,7 @@ test('boost: an end refused by the purifier is tried again at the next read', as
   await world.hub.pollAll();
   await world.hub.idle();
   assert.equal(world.hub.boosts.size, 1, 'kept while the purifier stays in turbo');
+  assert.equal(world.hub.boosts.get(a3.mac).timer, null, 'no timer loop: the next read retries');
   await world.hub.pollAll();
   await world.hub.idle();
   assert.deepEqual(a3.writes.at(-1), { power: true, mode: 2, speed: 4 });

@@ -63,6 +63,8 @@ export function registerHandlers(gladys, options = {}) {
     } catch (err) {
       logger.error('Initialization failed', err);
       await gladys.setConnectionStatus(false, INIT_FAILED).catch(() => {});
+      // The next good read replaces this status.
+      hub.statusDirty = true;
     } finally {
       resolveReady();
     }

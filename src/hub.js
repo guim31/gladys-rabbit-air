@@ -378,6 +378,8 @@ export class RabbitHub {
     }
     if (wasReachable !== true) {
       await this.publishTransports([record]);
+    }
+    if (wasReachable !== true || this.statusDirty) {
       await this.publishConnectionStatus();
     }
     const changed = await this.publishStates(record);
@@ -484,6 +486,8 @@ export class RabbitHub {
   }
 
   async publishConnectionStatus() {
+    // Until Gladys took it (or after a failed start), every read sends it again.
+    this.statusDirty = true;
     if (this.links.size === 0) {
       await this.gladys.setConnectionStatus(false, CONNECTION_TEXT.noPurifier);
     } else if (!this.linkedRecords().some((record) => record.reachable === true)) {
@@ -491,6 +495,7 @@ export class RabbitHub {
     } else {
       await this.gladys.setConnectionStatus(true);
     }
+    this.statusDirty = false;
   }
 
   requestWidgetRefresh() {
@@ -655,12 +660,17 @@ export class RabbitHub {
     } else {
       data = { power: true, mode: MODES[restore.mode] ?? MODES.auto };
     }
-    logger.info(`${this.label(record)}: boost over`);
+    if (boost.retry) {
+      logger.debug(`${this.label(record)}: ending the boost again`);
+    } else {
+      logger.info(`${this.label(record)}: boost over`);
+    }
     try {
       await this.send(record, data);
     } catch {
-      // Logged by linkFailed. Still in turbo: try again at the next read.
-      this.scheduleBoost(record.deviceId, boost);
+      // Still in turbo: try again at the next normal read, without a timer
+      // (its end is already past) and without a new info line.
+      this.boosts.set(record.deviceId, { ...boost, timer: null, retry: true });
       await this.save();
     }
   }
