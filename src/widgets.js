@@ -1,169 +1,292 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
+// Dashboard widget (manifest `widgets`, Gladys 5.1+): `purifier`.
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
+// The Gladys device box already has the switch, the mode list, the speed and
+// the sensors. What the widget adds: the air quality read on the Rabbit Air
+// scale (very good, good, fair, poor, the colors of the purifier's own light),
+// what the purifier asks for or what is left of the filter, the boost with
+// its end time, and one-tap buttons for the usual settings.
 //
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// Budget (8 components, 2 texts): a caption, one live tile (PM2.5, A3 only),
+// one status list, up to four buttons. Every button can be hidden in the
+// widget settings. The running preset is marked by its icon
+// (`check-circle`), never by the button style: `primary` is invisible in
+// dark mode.
 // -----------------------------------------------------------------------------
 
-import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+import { WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { FEATURE_KEYS, deviceIds, namesFor, optionLabel, readingsOf } from './devices.js';
+import { BOOST_ACTION, WIDGET_KEY } from './hub.js';
+import { MODES, SPEEDS } from './rabbit/protocol.js';
+import { ActionFailure, BOOST_TEXT, MAINTENANCE_TEXT, render } from './texts.js';
 
-const logger = createLogger({ name: 'widgets' });
+const ACTIVE_ICON = 'check-circle';
+const PRESET_ACTION_PREFIX = 'preset_';
+const POWER_ACTION = 'power';
+// The presets offered as buttons, in this order (numbered keys: the core
+// drops a button whose action key is already taken).
+export const PRESETS = ['auto', 'silent'];
 
-// Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
+export const BOOST_DURATIONS = [15, 30, 60];
+export const DEFAULT_BOOST_MINUTES = 30;
 
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
+// Values of the `hide` setting (permanent).
+export const HIDEABLE = ['presets', 'boost', 'power'];
 
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
+export const TEXT = {
+  pick: {
+    en: 'Choose a Rabbit Air purifier in the settings of this widget.',
+    fr: 'Choisissez un purificateur Rabbit Air dans les réglages de ce widget.',
+    de: 'Wähle in den Einstellungen dieses Widgets einen Rabbit-Air-Luftreiniger aus.',
+    es: 'Elija un purificador Rabbit Air en la configuración de este widget.',
   },
+  unknown: {
+    en: 'This purifier is not known yet: check its address and access token in the integration.',
+    fr: "Ce purificateur est inconnu : vérifiez son adresse et son jeton d'accès dans l'intégration.",
+    de: 'Dieser Luftreiniger ist noch unbekannt: Prüfe seine Adresse und seinen Zugriffstoken in der Integration.',
+    es: 'Este purificador aún no es conocido: compruebe su dirección y su token de acceso en la integración.',
+  },
+  unreachable: {
+    en: 'not answering',
+    fr: 'ne répond pas',
+    de: 'antwortet nicht',
+    es: 'no responde',
+  },
+  airQuality: {
+    en: 'Air quality',
+    fr: "Qualité de l'air",
+    de: 'Luftqualität',
+    es: 'Calidad del aire',
+  },
+  veryGood: { en: 'Very good', fr: 'Très bonne', de: 'Sehr gut', es: 'Muy buena' },
+  good: { en: 'Good', fr: 'Bonne', de: 'Gut', es: 'Buena' },
+  fair: { en: 'Fair', fr: 'Moyenne', de: 'Mäßig', es: 'Regular' },
+  poor: { en: 'Poor', fr: 'Mauvaise', de: 'Schlecht', es: 'Mala' },
+  off: { en: 'Off', fr: 'Éteint', de: 'Aus', es: 'Apagado' },
+  speed: { en: 'speed', fr: 'vitesse', de: 'Stufe', es: 'velocidad' },
+  silent: { en: 'Silent', fr: 'Silencieux', de: 'Leise', es: 'Silencioso' },
+  boost: { en: 'Boost', fr: 'Boost', de: 'Boost', es: 'Impulso' },
+  until: { en: 'until', fr: "jusqu'à", de: 'bis', es: 'hasta' },
+  maintenance: { en: 'Maintenance', fr: 'Entretien', de: 'Wartung', es: 'Mantenimiento' },
+  turnOn: { en: 'Turn on', fr: 'Allumer', de: 'Einschalten', es: 'Encender' },
+  turnOff: { en: 'Turn off', fr: 'Éteindre', de: 'Ausschalten', es: 'Apagar' },
+  switchedOn: { en: 'Turned on', fr: 'Allumé', de: 'Eingeschaltet', es: 'Encendido' },
+  switchedOff: { en: 'Turned off', fr: 'Éteint', de: 'Ausgeschaltet', es: 'Apagado' },
+  presetSet: { en: 'Mode: ', fr: 'Mode : ', de: 'Modus: ', es: 'Modo: ' },
 };
 
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
+const t = (text, language) => text[language] ?? text.en;
+
+/** The label of a preset button. */
+const presetLabel = (preset, language) =>
+  preset === 'silent' ? t(TEXT.silent, language) : optionLabel(preset, language);
+
+/** The pollution level (1 best, 4 worst) on the purifier's light scale. */
+export function qualityBand(level) {
+  if (level <= 1) {
+    return { text: TEXT.veryGood, color: WIDGET_COLORS.SUCCESS };
+  }
+  if (level === 2) {
+    return { text: TEXT.good, color: WIDGET_COLORS.SUCCESS };
+  }
+  if (level === 3) {
+    return { text: TEXT.fair, color: WIDGET_COLORS.WARNING };
+  }
+  return { text: TEXT.poor, color: WIDGET_COLORS.DANGER };
 }
 
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
+/** Boost duration of the widget settings, in minutes. */
+export function boostMinutes(settings) {
+  const minutes = Number(settings?.boost_minutes);
+  return BOOST_DURATIONS.includes(minutes) ? minutes : DEFAULT_BOOST_MINUTES;
+}
+
+/** The blocks hidden in the widget settings. */
+export function hiddenOf(settings) {
+  const hide = Array.isArray(settings?.hide) ? settings.hide : [];
+  return new Set(hide.filter((value) => HIDEABLE.includes(value)));
+}
+
+/** The preset the purifier runs now, if one of the buttons. */
+function presetOf(state) {
+  if (state?.power !== true) {
+    return null;
+  }
+  if (state.mode === MODES.auto) {
+    return 'auto';
+  }
+  if (state.mode === MODES.manual && state.speed === SPEEDS.SILENT) {
+    return 'silent';
+  }
+  return null;
+}
+
+function message(text, language) {
+  return {
+    ttl_seconds: 300,
+    components: [{ type: 'text', variant: 'body', text: t(text, language) }],
+  };
+}
+
+const timeOf = (until, language) =>
+  new Date(until).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
+
+/** The maintenance row: what the purifier asks for, else what is left of the filter. */
+function maintenanceItem(hub, record, readings, language) {
+  const asked = [...hub.maintenanceOf(record)];
+  if (asked.length > 0) {
+    const [item] = asked[0];
     return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
+      label: t(TEXT.maintenance, language),
+      icon: item === 'fault' ? 'alert-triangle' : 'tool',
+      value: t(MAINTENANCE_TEXT, language)[item],
+      color: item === 'fault' ? WIDGET_COLORS.DANGER : WIDGET_COLORS.WARNING,
     };
   }
-  return { value, color };
+  if (typeof readings.filterPercent !== 'number') {
+    return null;
+  }
+  return {
+    label: namesFor(language)[FEATURE_KEYS.FILTER_LIFE],
+    icon: 'tool',
+    value: `${readings.filterPercent} %`,
+    color: readings.filterPercent <= 10 ? WIDGET_COLORS.WARNING : WIDGET_COLORS.NEUTRAL,
+  };
+}
+
+function modeText(readings, language) {
+  if (readings.power !== true) {
+    return t(TEXT.off, language);
+  }
+  const mode = readings.mode ? optionLabel(readings.mode, language) : t(TEXT.turnOn, language);
+  if (readings.mode === 'manual' && typeof readings.speed === 'number') {
+    return `${mode} · ${t(TEXT.speed, language)} ${readings.speed}`;
+  }
+  return mode;
+}
+
+async function get(hub, { settings, language = 'en' }) {
+  const record = settings?.device ? hub.resolveDevice(settings.device) : null;
+  if (!record?.state) {
+    return message(settings?.device ? TEXT.unknown : TEXT.pick, language);
+  }
+  const readings = readingsOf(record.state);
+  const ids = deviceIds(hub.gladys, record.deviceId);
+  const hidden = hiddenOf(settings);
+  const on = readings.power === true;
+  const reachable = record.reachable === true;
+
+  const caption = [hub.label(record), record.host];
+  if (!reachable) {
+    caption.push(t(TEXT.unreachable, language));
+  }
+  const components = [{ type: 'text', variant: 'caption', text: caption.join(' · ') }];
+  if (typeof readings.pm25 === 'number') {
+    components.push({
+      type: 'value',
+      device_feature: ids.feature(FEATURE_KEYS.PM25),
+      label: 'PM2.5',
+      icon: 'wind',
+    });
+  }
+
+  const items = [
+    {
+      label: namesFor(language)[FEATURE_KEYS.MODE],
+      icon: 'power',
+      value: modeText(readings, language),
+      color: on ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
+    },
+  ];
+  if (typeof readings.pollution === 'number') {
+    const band = qualityBand(readings.pollution);
+    items.push({
+      label: t(TEXT.airQuality, language),
+      icon: 'activity',
+      value: t(band.text, language),
+      color: band.color,
+    });
+  }
+  const boost = hub.boosts.get(record.deviceId);
+  if (boost) {
+    items.push({
+      label: t(TEXT.boost, language),
+      icon: 'zap',
+      value: `${t(TEXT.until, language)} ${timeOf(boost.until, language)}`,
+      color: WIDGET_COLORS.INFO,
+    });
+  }
+  const maintenance = maintenanceItem(hub, record, readings, language);
+  if (maintenance) {
+    items.push(maintenance);
+  }
+  components.push({ type: 'status', items });
+
+  if (!hidden.has('presets')) {
+    const running = boost ? null : presetOf(record.state);
+    PRESETS.forEach((preset, index) => {
+      components.push({
+        type: 'button',
+        label: presetLabel(preset, language),
+        icon: running === preset ? ACTIVE_ICON : 'play',
+        style: 'secondary',
+        action: { key: `${PRESET_ACTION_PREFIX}${index + 1}`, params: { preset } },
+      });
+    });
+  }
+  if (!hidden.has('boost')) {
+    components.push({
+      type: 'button',
+      label: `${t(TEXT.boost, language)} ${boostMinutes(settings)} min`,
+      icon: boost ? ACTIVE_ICON : 'zap',
+      style: 'secondary',
+      action: { key: BOOST_ACTION },
+    });
+  }
+  if (!hidden.has('power')) {
+    components.push({
+      type: 'button',
+      label: t(on ? TEXT.turnOff : TEXT.turnOn, language),
+      icon: 'power',
+      style: 'secondary',
+      // The tap toggles the state the purifier has then, not the one shown.
+      action: { key: POWER_ACTION },
+    });
+  }
+  return { ttl_seconds: 60, components };
+}
+
+async function action(hub, { actionKey, params = {}, settings }) {
+  const device = settings?.device;
+  if (!device) {
+    throw new ActionFailure(TEXT.pick);
+  }
+  if (actionKey.startsWith(PRESET_ACTION_PREFIX)) {
+    const preset = PRESETS.includes(params.preset) ? params.preset : 'auto';
+    await hub.setPreset(device, preset);
+    return {
+      message: Object.fromEntries(
+        Object.keys(TEXT.presetSet).map((language) => [
+          language,
+          `${TEXT.presetSet[language]}${presetLabel(preset, language)}`,
+        ]),
+      ),
+    };
+  }
+  if (actionKey === BOOST_ACTION) {
+    const minutes = boostMinutes(settings);
+    await hub.startBoost(device, minutes);
+    return { message: render(BOOST_TEXT.started, minutes) };
+  }
+  if (actionKey === POWER_ACTION) {
+    const record = hub.require(device);
+    const on = record.state?.power !== true;
+    await hub.switchPower(device, on);
+    return { message: on ? TEXT.switchedOn : TEXT.switchedOff };
+  }
+  throw new Error(`Unknown action ${actionKey}`);
 }
 
 export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
-          {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
-          },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
-    },
-
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
-      }
-      // Throwing acks the action as failed: the message reaches the user.
-      throw new Error(`Unknown widget action: ${actionKey}`);
-    },
-  },
+  [WIDGET_KEY]: { get, action },
 };
-
-/**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
- */
-export function refreshWidgets(gladys) {
-  for (const key of Object.keys(WIDGETS)) {
-    gladys.requestWidgetRefresh(key);
-  }
-}

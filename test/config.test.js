@@ -1,33 +1,56 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfig, DEFAULT_CONFIG } from '../src/config.js';
+import { DEFAULT_CONFIG, normalizeConfig, parseHost } from '../src/config.js';
 
-test('normalizeConfig returns the defaults when called with no argument', () => {
-  assert.deepEqual(normalizeConfig(), DEFAULT_CONFIG);
+const TOKEN = '0123456789ABCDEF0123456789ABCDEF';
+
+test('defaults: no purifier, 30 s, French names', () => {
+  const config = normalizeConfig({});
+  assert.deepEqual(config, { purifiers: [], problems: [], pollSeconds: 30, language: 'fr' });
+  assert.deepEqual(normalizeConfig(undefined), config);
+  assert.deepEqual(normalizeConfig(DEFAULT_CONFIG), config);
 });
 
-test('normalizeConfig keeps user values over the defaults', () => {
-  const config = normalizeConfig({ latitude: 45.5, longitude: -73.6, unit: 'fahrenheit' });
-  assert.equal(config.latitude, 45.5);
-  assert.equal(config.longitude, -73.6);
-  assert.equal(config.unit, 'fahrenheit');
+test('slots: address and token, cleaned; problems reported per slot', () => {
+  const config = normalizeConfig({
+    purifier_1_host: ' 192.0.2.10 ',
+    purifier_1_token: '01234567-89AB CDEF0123456789ABCDEF',
+    purifier_2_host: '192.0.2.300',
+    purifier_2_token: TOKEN,
+    purifier_3_host: '192.0.2.12',
+    purifier_3_token: 'abc',
+    poll_interval: '120',
+    language: 'de',
+  });
+  assert.deepEqual(config.purifiers, [
+    { slot: 1, host: '192.0.2.10', port: 9009, token: TOKEN.toLowerCase() },
+  ]);
+  assert.deepEqual(config.problems, [
+    { slot: 2, problem: 'host' },
+    { slot: 3, problem: 'token' },
+  ]);
+  assert.equal(config.pollSeconds, 120);
+  assert.equal(config.language, 'de');
 });
 
-test('normalizeConfig coerces numeric strings coming from a form', () => {
-  const config = normalizeConfig({ latitude: '48.8', longitude: '2.3', poll_frequency: '600' });
-  assert.equal(config.latitude, 48.8);
-  assert.equal(config.longitude, 2.3);
-  assert.equal(config.poll_frequency, 600);
-  assert.equal(typeof config.poll_frequency, 'number');
+test('the same purifier twice is kept once; unknown interval and language fall back', () => {
+  const config = normalizeConfig({
+    purifier_1_host: '192.0.2.10',
+    purifier_1_token: TOKEN,
+    purifier_2_host: '192.0.2.010',
+    purifier_2_token: TOKEN,
+    poll_interval: '7',
+    language: 'it',
+  });
+  assert.equal(config.purifiers.length, 1);
+  assert.equal(config.pollSeconds, 30);
+  assert.equal(config.language, 'fr');
 });
 
-test('normalizeConfig falls back to the default for a missing numeric field', () => {
-  const config = normalizeConfig({ unit: 'celsius' });
-  assert.equal(config.poll_frequency, DEFAULT_CONFIG.poll_frequency);
-});
-
-test('GLADYS_PREFER_LOCAL defaults to true and only an explicit false disables it', () => {
-  assert.equal(normalizeConfig().GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: true }).GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: false }).GLADYS_PREFER_LOCAL, false);
+test('parseHost: IPv4 with an optional port', () => {
+  assert.deepEqual(parseHost('192.0.2.1'), { host: '192.0.2.1', port: 9009 });
+  assert.deepEqual(parseHost('192.0.2.1:19009'), { host: '192.0.2.1', port: 19009 });
+  for (const bad of ['', 'rabbit.local', '192.0.2', '192.0.2.1:0', '192.0.2.1:70000', null]) {
+    assert.equal(parseHost(bad), null, String(bad));
+  }
 });

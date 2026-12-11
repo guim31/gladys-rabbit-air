@@ -1,67 +1,145 @@
-# Template de démonstration
+# Rabbit Air
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Pilotez vos **purificateurs Rabbit Air** (MinusA2 deuxième génération, A3, BioGS 2.0) depuis Gladys, sur
+votre réseau local, sans le cloud Rabbit Air : marche/arrêt, mode, vitesse, qualité de l'air, PM2.5 et PM10
+(A3), niveau d'odeurs (A3), capteur de lumière, durée de vie du filtre et l'entretien que demande le
+purificateur.
 
-## Ce que vous obtenez
+> **Developed without the hardware: feedback welcome. Développée sans le matériel : vos retours sont les
+> bienvenus.** Cette intégration suit la bibliothèque open source du fabricant (python-rabbitair, utilisée
+> par Home Assistant) et a été testée contre un purificateur simulé qui parle le même protocole chiffré. Si
+> votre purificateur se comporte autrement, ouvrez un ticket sur
+> https://github.com/guim31/gladys-rabbit-air/issues.
+>
+> Sans lien avec Rabbit Air. Rabbit Air, MinusA2 et A3 sont des marques de leur propriétaire.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+## Prérequis
+
+- Gladys Assistant 5.1 ou plus récent.
+- Un purificateur Rabbit Air Wi-Fi qui parle le protocole local (UDP, port 9009) : **MinusA2 deuxième
+  génération** (modèles Wi-Fi), **A3**, BioGS 2.0. Le MinusA2 de première génération n'est pas pris en charge
+  (l'application indique « your device is not supported » quand on demande son jeton).
+- Le purificateur installé dans l'application **Rabbit Air**, sur le même réseau local que Gladys.
+- Son **adresse IP** (votre box l'affiche ; donnez-lui une adresse fixe) et son **jeton d'accès**.
+
+### Trouver le jeton d'accès
+
+1. Dans l'application Rabbit Air, touchez le purificateur pour ouvrir sa page de commande.
+2. Touchez **Modifier** (Edit) : la page de l'emplacement et du nom du purificateur s'ouvre.
+3. Touchez rapidement plusieurs fois **Numéro de série** (Serial Number) : deux lignes cachées apparaissent,
+   l'identifiant de l'appareil et le **jeton d'accès** (32 caractères, 0-9 et A-F).
+
+Si l'application affiche « Tap for setup user key » à la place, touchez ce message et suivez les instructions
+pour créer le jeton.
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+Dans Gladys, ouvrez **Intégrations → Rabbit Air → Configuration** :
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+| Champ                          | Rôle                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Purificateur 1 : adresse IP    | Adresse IPv4 du purificateur. Jusqu'à trois purificateurs (1, 2, 3).                                               |
+| Purificateur 1 : jeton d'accès | Son jeton d'accès, depuis l'application. Les espaces et les tirets sont ignorés.                                   |
+| Intervalle de rafraîchissement | Fréquence de lecture de chaque purificateur (10 s à 2 min, 30 s par défaut).                                       |
+| Langue des noms des appareils  | Langue des noms donnés aux nouveaux appareils, à leurs fonctionnalités, aux listes et aux messages du déclencheur. |
 
-## Actions
+Enregistrez, puis ouvrez l'onglet **Découverte** : un appareil par purificateur, par exemple
+`Rabbit Air A3`. Ajoutez-le à Gladys. L'appareil est identifié par son adresse MAC : une nouvelle adresse IP
+dans la configuration garde le même appareil.
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Le bouton **Vérifier les purificateurs** (écran Configuration) lit tous les purificateurs d'un coup et
+indique, pour chaque emplacement, s'il répond ou pourquoi il ne répond pas (adresse invalide, jeton de
+mauvaise longueur, pas de réponse, jeton qui ne correspond pas).
 
-## Scènes
+## L'appareil
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+Chaque purificateur ne reçoit que les fonctionnalités que son modèle remonte :
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+| Fonctionnalité               | Dans Gladys                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Marche / arrêt               | Interrupteur.                                                                                                 |
+| Mode                         | **Auto**, **Manuel**, et **Pollen** sur le MinusA2. Choisir un mode allume le purificateur.                   |
+| Vitesse du ventilateur (0-5) | 0 super silencieux (mode auto seulement), 1 silencieux à 5 turbo. Choisir une vitesse passe en mode manuel.   |
+| Niveau de pollution (1-4)    | Le voyant de qualité de l'air du purificateur : 1 très bonne (bleu), 2 bonne, 3 moyenne, 4 mauvaise (rouge).  |
+| PM2.5                        | Particules fines, en µg/m³ (A3).                                                                              |
+| PM10                         | Particules grossières, en µg/m³ (A3).                                                                         |
+| Niveau d'odeurs (1-4)        | Capteur d'odeurs, de 1 (faible) à 4 (fort), A3. Pas de valeur pendant la chauffe du capteur après l'allumage. |
+| Pièce éclairée               | Capteur de lumière du purificateur : 1 quand la pièce est éclairée.                                           |
+| Durée de vie du filtre       | Ce qui reste du filtre, en %.                                                                                 |
+| Filtre à remplacer           | 1 quand le purificateur demande un nouveau filtre.                                                            |
+| Pré-filtre à nettoyer        | 1 quand le purificateur demande de nettoyer le pré-filtre (A3).                                               |
+| Ioniseur                     | Allume ou éteint le générateur d'ions négatifs.                                                               |
+| Sécurité enfant              | Verrouille les boutons du purificateur (A3).                                                                  |
+| Voyants                      | **Éteint**, **Allumé** ou **Auto** (atténués quand la pièce est sombre).                                      |
 
-## Tableau de bord
+## Widget du tableau de bord
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+Le widget **Purificateur Rabbit Air** affiche, pour le purificateur choisi dans ses réglages :
+
+- les PM2.5, en direct (A3) ;
+- le mode et la vitesse, la qualité de l'air sur l'échelle Rabbit Air (Très bonne, Bonne, Moyenne, Mauvaise),
+  le boost en cours et son heure de fin, et ce que demande le purificateur (ou ce qui reste du filtre) ;
+- des boutons : **Auto**, **Silencieux** (mode manuel, vitesse 1), **Boost** de 15, 30 ou 60 minutes
+  (réglage du widget), et marche/arrêt. Chaque groupe de boutons peut être masqué dans les réglages du widget.
+
+## Déclencheur de scène
+
+**Entretien du purificateur nécessaire** part une fois quand un purificateur commence à demander un
+entretien, puis seulement après qu'il a été fait :
+
+- Filtre à remplacer ;
+- Pré-filtre à nettoyer ;
+- Panne signalée par le purificateur (capteur de poussière, capteur d'odeurs, ventilateur, lecteur de la puce
+  du filtre, panneau avant).
+
+Filtres : le purificateur, et les éléments qui vous intéressent. Variables : `item`, et `message`, un texte
+prêt à envoyer comme « Rabbit Air A3: Filtre à remplacer » dans la langue de la configuration.
+
+## Action de scène
+
+**Booster le purificateur** passe le purificateur en turbo (mode manuel, vitesse 5) de 5 à 240 minutes, puis
+lui rend son mode et sa vitesse, ou l'éteint s'il était éteint. Si quelqu'un change le purificateur pendant le
+boost, le boost se termine sans y toucher. L'action renvoie `until`, la fin du boost.
+
+## Exemples de scènes
+
+- **Après la cuisine** : quand les PM2.5 de la cuisine dépassent 35 µg/m³, **Booster le purificateur** pendant
+  20 minutes.
+- **Rappel de filtre** : sur **Entretien du purificateur nécessaire**, envoyer `{{triggerEvent.data.message}}`
+  sur votre téléphone.
+- **Nuit** : à 22 h 30, régler la vitesse du purificateur de la chambre sur 1 et ses voyants sur Éteint ; à
+  7 h, revenir en **Auto**.
+- **Absence** : quand la maison est vide, passer les purificateurs en **Auto** ; au retour de la première
+  personne, **Booster le purificateur** pendant 15 minutes.
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- **« Aucun purificateur Rabbit Air ne répond »** : vérifiez l'adresse IP (elle a pu changer : donnez-lui une
+  adresse fixe), que le purificateur est branché et sur le Wi-Fi, et le jeton d'accès. Un purificateur qui
+  reçoit un mauvais jeton reste en général muet : la vérification indique alors « pas de réponse ». Un
+  pare-feu strict sur la machine de Gladys peut bloquer l'UDP entre le conteneur de l'intégration et votre
+  réseau.
+- **« répond, mais le jeton d'accès ne correspond pas »** : recopiez le jeton depuis l'application ; il change
+  quand vous en créez un nouveau.
+- **Plus de détails** : les journaux de l'intégration (Gladys → Intégrations → Rabbit Air → Journaux)
+  n'affichent au niveau normal que la vie des purificateurs ; réglez `LOG_LEVEL=debug` sur le conteneur pour
+  voir chaque lecture.
+
+## Limites
+
+- Pilotage local uniquement, trois purificateurs au plus. Pas de découverte automatique : les purificateurs
+  s'annoncent en mDNS, que le conteneur de Gladys ne voit pas. Saisissez leur adresse IP.
+- Le purificateur ne pousse pas ses changements : un réglage fait sur le purificateur ou dans l'application
+  apparaît à la lecture suivante (30 s par défaut). Une petite requête chiffrée par purificateur et par
+  lecture, rien ne part sur internet.
+- Non exposés : sensibilité, veilleuse d'ambiance et ses couleurs, minuteries et programmes, bip.
+- Un boost en cours survit à un redémarrage de l'intégration, mais se termine à la réponse suivante si le
+  purificateur était absent à l'heure prévue.
+
+## Support et crédits
+
+Tickets et retours : https://github.com/guim31/gladys-rabbit-air/issues
+
+Le protocole vient de python-rabbitair (Apache-2.0), la bibliothèque publiée par Rabbit Air et utilisée par
+l'intégration `rabbitair` de Home Assistant ; ses exemples de réponses servent de fixtures aux tests. Sans lien
+avec Rabbit Air.

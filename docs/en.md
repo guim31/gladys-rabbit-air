@@ -1,61 +1,137 @@
-# Demo Devices Template
+# Rabbit Air
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+Control your **Rabbit Air purifiers** (MinusA2 second generation, A3, BioGS 2.0) from Gladys, on your local
+network, without the Rabbit Air cloud: power, mode, fan speed, air quality, PM2.5 and PM10 (A3), odor level
+(A3), light sensor, filter life and the maintenance the purifier asks for.
 
-## What you get
+> **Developed without the hardware: feedback welcome.** This integration follows the manufacturer's own
+> open-source library (python-rabbitair, used by Home Assistant) and was tested against a simulated
+> purifier that speaks the same encrypted protocol. If your purifier behaves differently, open an issue at
+> https://github.com/guim31/gladys-rabbit-air/issues.
+>
+> Not affiliated with Rabbit Air. Rabbit Air, MinusA2 and A3 are trademarks of their owner.
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+## Requirements
+
+- Gladys Assistant 5.1 or later.
+- A Rabbit Air purifier with Wi-Fi that speaks the local protocol (UDP port 9009): **MinusA2 second
+  generation** (Wi-Fi models), **A3**, BioGS 2.0. The first-generation MinusA2 is not supported (the app says
+  "your device is not supported" when you ask for its token).
+- The purifier set up in the **Rabbit Air** app, on the same local network as Gladys.
+- Its **IP address** (your router lists it; give it a fixed address) and its **access token**.
+
+### Finding the access token
+
+1. In the Rabbit Air app, tap the purifier to open its control page.
+2. Tap **Edit**: the page with the location and the name of the purifier opens.
+3. Tap **Serial Number** quickly several times: two hidden lines appear, the device ID and the **access
+   token** (32 characters, 0-9 and A-F).
+
+If the app shows "Tap for setup user key" instead, tap it and follow the instructions to create the token.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+In Gladys, open **Integrations → Rabbit Air → Configuration**:
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+| Field                        | What it does                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| Purifier 1: IP address       | IPv4 address of the purifier. Up to three purifiers (1, 2, 3).                                  |
+| Purifier 1: access token     | Its access token, from the app. Spaces and dashes are ignored.                                  |
+| Refresh interval             | How often each purifier is read (10 s to 2 min, 30 s by default).                               |
+| Language of the device names | Language of the names given to new devices, their features, the lists and the trigger messages. |
 
-## Actions
+Save, then open the **Discovery** tab: one device per purifier, for example `Rabbit Air A3`. Add it to
+Gladys. The device is identified by its MAC address: a new IP address in the configuration keeps the same
+device.
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+The **Check the purifiers** button (Configuration screen) reads every purifier at once and tells, for each
+slot, whether it answers or why not (invalid address, token of the wrong length, no answer, token that does
+not match).
 
-## Scenes
+## The device
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+Each purifier gets only the features its model reports:
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+| Feature               | In Gladys                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| Power                 | On/off switch.                                                                                 |
+| Mode                  | **Auto**, **Manual**, and **Pollen** on the MinusA2. Choosing a mode switches the purifier on. |
+| Fan speed (0-5)       | 0 super silent (auto mode only), 1 silent to 5 turbo. Setting a speed selects the manual mode. |
+| Pollution level (1-4) | The air quality light of the purifier: 1 very good (blue), 2 good, 3 fair, 4 poor (red).       |
+| PM2.5                 | Fine particles, in µg/m³ (A3).                                                                 |
+| PM10                  | Coarse particles, in µg/m³ (A3).                                                               |
+| Odor level (1-4)      | Odor sensor, 1 (low) to 4 (high), A3. No value while the sensor warms up after power-on.       |
+| Room lit              | Light sensor of the purifier: 1 when the room is lit.                                          |
+| Filter life           | What is left of the filter, in %.                                                              |
+| Filter to replace     | 1 when the purifier asks for a new filter.                                                     |
+| Pre-filter to clean   | 1 when the purifier asks for the pre-filter to be cleaned (A3).                                |
+| Ionizer               | Switches the negative ion generator on or off.                                                 |
+| Child lock            | Locks the buttons of the purifier (A3).                                                        |
+| Indicator lights      | **Off**, **On** or **Auto** (dimmed when the room is dark).                                    |
 
-## Dashboard
+## Dashboard widget
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+The **Rabbit Air purifier** widget shows, for the purifier chosen in its settings:
+
+- PM2.5, live (A3);
+- the mode and speed, the air quality on the Rabbit Air scale (Very good, Good, Fair, Poor), the running boost
+  and its end time, and what the purifier asks for (or what is left of the filter);
+- buttons: **Auto**, **Silent** (manual mode, speed 1), **Boost** for 15, 30 or 60 minutes (widget setting),
+  and on/off. Each group of buttons can be hidden in the widget settings.
+
+## Scene trigger
+
+**Purifier maintenance needed** fires once when a purifier starts asking for care, and again only after it
+was done:
+
+- Filter to replace;
+- Pre-filter to clean;
+- Fault reported by the purifier (dust sensor, odor sensor, fan, filter tag reader, front panel).
+
+Filters: the purifier, and the items you care about. Variables: `item`, and `message`, a ready-made text
+such as "Rabbit Air A3: Filter to replace" in the language of the configuration.
+
+## Scene action
+
+**Boost the purifier** runs the purifier in turbo (manual mode, speed 5) for 5 to 240 minutes, then puts back
+its mode and speed, or switches it off if it was off. If someone changes the purifier during the boost, the
+boost ends without touching it. The action outputs `until`, the end of the boost.
+
+## Scene examples
+
+- **After cooking**: when the kitchen PM2.5 goes above 35 µg/m³, **Boost the purifier** for 20 minutes.
+- **Filter reminder**: on **Purifier maintenance needed**, send `{{triggerEvent.data.message}}` to your phone.
+- **Night**: at 10:30 pm, set the bedroom purifier fan speed to 1 and its indicator lights to Off; at 7 am,
+  back to **Auto**.
+- **Away**: when the house is empty, switch the purifiers to **Auto**; when the first person comes home,
+  **Boost the purifier** for 15 minutes.
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- **"No Rabbit Air purifier answers"**: check the IP address (it may have changed: give it a fixed one), that
+  the purifier is plugged in and on Wi-Fi, and the access token. A purifier that receives a wrong token
+  usually stays silent: the check then says "no answer". A strict firewall on the Gladys machine can block
+  the UDP traffic between the integration container and your network.
+- **"answers, but the access token does not match"**: copy the token again from the app; it changes when
+  you create a new one.
+- **More details**: the logs of the integration (Gladys → Integrations → Rabbit Air → Logs) only show the
+  life of the purifiers at the normal level; set `LOG_LEVEL=debug` on the container for every read.
+
+## Limits
+
+- Local control only, three purifiers at most. No automatic discovery: the purifiers announce themselves by
+  mDNS, which the Gladys container cannot see. Enter their IP address.
+- The purifier does not push its changes: a change made on the purifier or in the app shows up at the next
+  read (30 s by default). One small encrypted request per purifier and per read, nothing goes to the
+  internet.
+- Not exposed: sensitivity, mood light and its colors, timers and schedules, buzzer.
+- A boost in progress survives a restart of the integration, but ends at the next answer if the purifier was
+  away when it was due.
+
+## Support and credits
+
+Issues and feedback: https://github.com/guim31/gladys-rabbit-air/issues
+
+The protocol comes from python-rabbitair (Apache-2.0), the library published by Rabbit Air and used by the
+Home Assistant `rabbitair` integration; its sample answers are the fixtures of the tests. Not affiliated with
+Rabbit Air.

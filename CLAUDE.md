@@ -32,15 +32,20 @@ pushing.
 
 ```
 index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
+src/app.js                        registers every SDK handler on the hub (shared with the tests)
+src/hub.js                        purifiers: reading timer, states, commands, boost, maintenance trigger
+src/devices.js                    state → Gladys features, Gladys command → protocol settings
+src/rabbit/protocol.js            AES-128-CBC framing of the Rabbit Air UDP protocol
+src/rabbit/client.js              one purifier over UDP: clock, retries, errors
+src/texts.js                      messages in en/fr/de/es (status, check report, trigger, failures)
 src/scenes.js                     scene action handlers (manifest `scene_actions`)
 src/widgets.js                    dashboard widget handlers (manifest `widgets`)
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
+src/store.js, src/problems.js     /data persistence; one log line per failure and per recovery
 gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys
+test/                             node --test, against the SDK's fake Gladys and test/helpers/fakeRabbit.js
+tools/fake-rabbit.mjs             a fake purifier on a real UDP port (manual and Docker tests)
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -259,3 +264,27 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Rabbit Air (cette intégration)
+
+- **Protocole** : celui de `python-rabbitair` (Apache-2.0, publié par Rabbit Air, utilisé par Home Assistant).
+  Un datagramme UDP par message, port 9009 ; JSON compact `{"cmd","data","ts","id"}` chiffré AES-128-CBC
+  (PKCS#7), clé = le jeton d'accès de 16 octets, IV aléatoire **ajouté après** le chiffré. Commandes : 9 (heure
+  de l'appareil, demandée une fois, puis horloge monotone), 4 (état ; avec `data`, écriture), 255 (infos, dont
+  la MAC). Une réponse `error` est un refus ; ce qui ne se déchiffre pas est ignoré, comme la bibliothèque.
+  `test/fixtures/rabbit/frames.json` vient du code de la bibliothèque (IV fixés) : le chiffrement est figé
+  octet pour octet.
+- **Mauvais jeton** : le comportement d'un vrai appareil n'est pas documenté. Silence → `TIMEOUT` ; datagrammes
+  indéchiffrables → `TOKEN`. Les deux sont testés.
+- **Identité** : la MAC de la commande 255 (repli : l'identifiant de l'appli), jamais l'IP. Pas de découverte :
+  le mDNS (`<id>.local`) n'atteint pas le bac à sable.
+- **Pièges du modèle** : `quality` va de 1 (mauvaise, voyant rouge) à 4 (très bonne, bleu), décalée de 1 sur le
+  BioGS ; publiée à l'envers en « niveau de pollution » 1-4 (`counter-sensor/integer` : la catégorie qualité de
+  l'air la colorerait sur l'échelle AQI 0-500). `speed` 0 (super silencieux) n'existe qu'en mode auto : une
+  commande à 0 donne 1. `gas` 0 = capteur d'odeurs en chauffe, pas de valeur. `filter_life` et `filter_timer`
+  sont en minutes (525 600 = un an) ; le reste est le plus petit des deux. Le mode pollen n'est proposé que sur
+  le MinusA2, comme Home Assistant. `pm_sensor` = [PM1, PM2.5, PM10] (A3).
+- **Pas de poussée** : l'appareil ne signale rien de lui-même ; le hub le lit par son minuteur et le relit 2 s
+  après une commande.
+- Faux appareil : `test/helpers/fakeRabbit.js` (réseau en mémoire) et `tools/fake-rabbit.mjs` (vrai port UDP,
+  pour l'image Docker).
