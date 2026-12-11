@@ -30,6 +30,17 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+What the integration handles:
+
+- **Network**: it talks to the purifiers at the IP addresses entered in the configuration, over UDP port 9009,
+  on the local network only. It opens no listening port reachable from outside the container and calls no
+  cloud service.
+- **Secrets**: the access token of each purifier is a `secret` field of the Gladys configuration. It is the
+  AES key of the protocol: it never leaves the container, is never written to `/data` and never logged.
+- **Stored in `/data`** (`rabbit-air-state.json`): for each purifier, its IP address, its firmware version,
+  its last state, the maintenance alerts already fired and the running boosts. No token.
+- **Logs**: no token and no decrypted message, at any level.
+
 Out of scope: Gladys Assistant itself (see its
-[security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+[security policy](https://github.com/GladysAssistant/Gladys/security/policy)), the Rabbit Air firmware and the
+Rabbit Air cloud services.

@@ -1,177 +1,578 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Rabbit Air",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Rabbit Air MinusA2 and A3 purifiers on the local network: air quality, modes, speed, filter.",
+    "fr": "Purificateurs Rabbit Air MinusA2 et A3 en local : qualité de l'air, modes, vitesse, filtre.",
+    "de": "Rabbit-Air-Luftreiniger MinusA2 und A3 im lokalen Netz: Luftqualität, Modi, Stufe, Filter.",
+    "es": "Purificadores Rabbit Air MinusA2 y A3 en la red local: calidad del aire, modos, velocidad, filtro."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-rabbit-air:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-rabbit-air/main/cover.png",
+  "categories": ["environment", "appliances"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Connecting your purifiers",
+        "fr": "Connecter vos purificateurs",
+        "de": "Luftreiniger verbinden",
+        "es": "Conectar sus purificadores"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Gladys talks to Rabbit Air purifiers (MinusA2 2nd gen., A3) on your local network. Connect the purifier with the Rabbit Air app, then copy its access token from the app: open the purifier, tap Edit, then tap “Serial Number” several times. Not affiliated with Rabbit Air.",
+        "fr": "Gladys pilote les purificateurs Rabbit Air (MinusA2 2e gén., A3) en local. Connectez le purificateur avec l'application Rabbit Air, puis copiez son jeton d'accès depuis l'application : ouvrez le purificateur, touchez Modifier, puis plusieurs fois « Numéro de série ». Sans lien avec Rabbit Air.",
+        "de": "Gladys spricht mit Rabbit-Air-Luftreinigern (MinusA2 2. Gen., A3) im lokalen Netz. Verbinde den Luftreiniger mit der Rabbit-Air-App und kopiere dann seinen Zugriffstoken aus der App: Öffne den Luftreiniger, tippe auf Bearbeiten und dann mehrmals auf „Seriennummer“. Keine Verbindung zu Rabbit Air.",
+        "es": "Gladys se comunica con los purificadores Rabbit Air (MinusA2 2.ª gen., A3) en su red local. Conecte el purificador con la aplicación Rabbit Air y copie su token de acceso desde la aplicación: abra el purificador, toque Editar y luego toque varias veces «Número de serie». Sin relación con Rabbit Air."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-rabbit-air/blob/main/docs/en.md",
+          "label": {
+            "en": "Setup guide",
+            "fr": "Guide d'installation",
+            "de": "Einrichtungsanleitung",
+            "es": "Guía de instalación"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "purifier_1_host",
+      "type": "string",
+      "label": {
+        "en": "Purifier 1: IP address",
+        "fr": "Purificateur 1 : adresse IP",
+        "de": "Luftreiniger 1: IP-Adresse",
+        "es": "Purificador 1: dirección IP"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
       "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+        "en": "A fixed address in your router is best.",
+        "fr": "Une adresse fixe dans votre box est préférable.",
+        "de": "Am besten eine feste Adresse im Router.",
+        "es": "Mejor una dirección fija en su router."
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "placeholder": {
+        "en": "e.g. 192.168.1.40",
+        "fr": "ex. 192.168.1.40",
+        "de": "z. B. 192.168.1.40",
+        "es": "p. ej. 192.168.1.40"
+      },
       "required": false,
-      "default": "celsius",
+      "default": ""
+    },
+    {
+      "key": "purifier_1_token",
+      "type": "secret",
+      "label": {
+        "en": "Purifier 1: access token",
+        "fr": "Purificateur 1 : jeton d'accès",
+        "de": "Luftreiniger 1: Zugriffstoken",
+        "es": "Purificador 1: token de acceso"
+      },
+      "description": {
+        "en": "32 characters (0-9, A-F), under the serial number in the Rabbit Air app (see above).",
+        "fr": "32 caractères (0-9, A-F), sous le numéro de série dans l'application Rabbit Air (voir plus haut).",
+        "de": "32 Zeichen (0-9, A-F), unter der Seriennummer in der Rabbit-Air-App (siehe oben).",
+        "es": "32 caracteres (0-9, A-F), bajo el número de serie en la aplicación Rabbit Air (vea arriba)."
+      },
+      "required": false
+    },
+    {
+      "key": "purifier_2_host",
+      "type": "string",
+      "label": {
+        "en": "Purifier 2: IP address",
+        "fr": "Purificateur 2 : adresse IP",
+        "de": "Luftreiniger 2: IP-Adresse",
+        "es": "Purificador 2: dirección IP"
+      },
+      "description": {
+        "en": "A fixed address in your router is best.",
+        "fr": "Une adresse fixe dans votre box est préférable.",
+        "de": "Am besten eine feste Adresse im Router.",
+        "es": "Mejor una dirección fija en su router."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.40",
+        "fr": "ex. 192.168.1.40",
+        "de": "z. B. 192.168.1.40",
+        "es": "p. ej. 192.168.1.40"
+      },
+      "required": false,
+      "default": ""
+    },
+    {
+      "key": "purifier_2_token",
+      "type": "secret",
+      "label": {
+        "en": "Purifier 2: access token",
+        "fr": "Purificateur 2 : jeton d'accès",
+        "de": "Luftreiniger 2: Zugriffstoken",
+        "es": "Purificador 2: token de acceso"
+      },
+      "description": {
+        "en": "32 characters (0-9, A-F), under the serial number in the Rabbit Air app (see above).",
+        "fr": "32 caractères (0-9, A-F), sous le numéro de série dans l'application Rabbit Air (voir plus haut).",
+        "de": "32 Zeichen (0-9, A-F), unter der Seriennummer in der Rabbit-Air-App (siehe oben).",
+        "es": "32 caracteres (0-9, A-F), bajo el número de serie en la aplicación Rabbit Air (vea arriba)."
+      },
+      "required": false
+    },
+    {
+      "key": "purifier_3_host",
+      "type": "string",
+      "label": {
+        "en": "Purifier 3: IP address",
+        "fr": "Purificateur 3 : adresse IP",
+        "de": "Luftreiniger 3: IP-Adresse",
+        "es": "Purificador 3: dirección IP"
+      },
+      "description": {
+        "en": "A fixed address in your router is best.",
+        "fr": "Une adresse fixe dans votre box est préférable.",
+        "de": "Am besten eine feste Adresse im Router.",
+        "es": "Mejor una dirección fija en su router."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.40",
+        "fr": "ex. 192.168.1.40",
+        "de": "z. B. 192.168.1.40",
+        "es": "p. ej. 192.168.1.40"
+      },
+      "required": false,
+      "default": ""
+    },
+    {
+      "key": "purifier_3_token",
+      "type": "secret",
+      "label": {
+        "en": "Purifier 3: access token",
+        "fr": "Purificateur 3 : jeton d'accès",
+        "de": "Luftreiniger 3: Zugriffstoken",
+        "es": "Purificador 3: token de acceso"
+      },
+      "description": {
+        "en": "32 characters (0-9, A-F), under the serial number in the Rabbit Air app (see above).",
+        "fr": "32 caractères (0-9, A-F), sous le numéro de série dans l'application Rabbit Air (voir plus haut).",
+        "de": "32 Zeichen (0-9, A-F), unter der Seriennummer in der Rabbit-Air-App (siehe oben).",
+        "es": "32 caracteres (0-9, A-F), bajo el número de serie en la aplicación Rabbit Air (vea arriba)."
+      },
+      "required": false
+    },
+    {
+      "key": "poll_interval",
+      "type": "select",
+      "label": {
+        "en": "Refresh interval",
+        "fr": "Intervalle de rafraîchissement",
+        "de": "Aktualisierungsintervall",
+        "es": "Intervalo de actualización"
+      },
+      "description": {
+        "en": "How often each purifier is read.",
+        "fr": "Fréquence de lecture de chaque purificateur.",
+        "de": "Wie oft jeder Luftreiniger gelesen wird.",
+        "es": "Frecuencia de lectura de cada purificador."
+      },
+      "required": false,
+      "default": "30",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "10",
+          "label": {
+            "en": "10 seconds",
+            "fr": "10 secondes",
+            "de": "10 Sekunden",
+            "es": "10 segundos"
+          }
+        },
+        {
+          "value": "15",
+          "label": {
+            "en": "15 seconds",
+            "fr": "15 secondes",
+            "de": "15 Sekunden",
+            "es": "15 segundos"
+          }
+        },
+        {
+          "value": "30",
+          "label": {
+            "en": "30 seconds",
+            "fr": "30 secondes",
+            "de": "30 Sekunden",
+            "es": "30 segundos"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "en": "60 seconds",
+            "fr": "60 secondes",
+            "de": "60 Sekunden",
+            "es": "60 segundos"
+          }
+        },
+        {
+          "value": "120",
+          "label": {
+            "en": "120 seconds",
+            "fr": "120 secondes",
+            "de": "120 Sekunden",
+            "es": "120 segundos"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the device names",
+        "fr": "Langue des noms des appareils",
+        "de": "Sprache der Gerätenamen",
+        "es": "Idioma de los nombres"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Names given to new devices, their features, the mode list and the trigger messages.",
+        "fr": "Noms donnés aux nouveaux appareils, à leurs fonctionnalités, à la liste des modes et aux messages du déclencheur.",
+        "de": "Namen für neue Geräte, ihre Funktionen, die Modusliste und die Meldungen des Auslösers.",
+        "es": "Nombres de los nuevos dispositivos, sus funciones, la lista de modos y los mensajes del disparador."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "check",
+      "label": {
+        "en": "Check the purifiers",
+        "fr": "Vérifier les purificateurs",
+        "de": "Luftreiniger prüfen",
+        "es": "Comprobar los purificadores"
+      },
+      "description": {
+        "en": "Reads every purifier now and reports which ones answer.",
+        "fr": "Lit chaque purificateur maintenant et indique lesquels répondent.",
+        "de": "Liest jeden Luftreiniger jetzt und zeigt, welche antworten.",
+        "es": "Lee cada purificador ahora e indica cuáles responden."
+      },
+      "timeout_seconds": 60
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "maintenance_needed",
+      "label": {
+        "en": "Purifier maintenance needed",
+        "fr": "Entretien du purificateur nécessaire",
+        "de": "Wartung des Luftreinigers nötig",
+        "es": "Mantenimiento del purificador necesario"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A Rabbit Air purifier asks for care: a filter to replace, a pre-filter to clean, or a fault. Once per item, until it is done.",
+        "fr": "Un purificateur Rabbit Air demande un entretien : filtre à remplacer, pré-filtre à nettoyer, ou une panne. Une fois par élément, jusqu'à ce que ce soit fait.",
+        "de": "Ein Rabbit-Air-Luftreiniger braucht Pflege: Filter wechseln, Vorfilter reinigen oder eine Störung. Einmal pro Element, bis es erledigt ist.",
+        "es": "Un purificador Rabbit Air necesita mantenimiento: filtro por cambiar, prefiltro por limpiar o una avería. Una vez por elemento, hasta que se haga."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Purifier",
+            "fr": "Purificateur",
+            "de": "Luftreiniger",
+            "es": "Purificador"
+          }
         },
         {
-          "key": "target",
+          "key": "item",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "What",
+            "fr": "Quoi",
+            "de": "Was",
+            "es": "Qué"
+          },
+          "description": {
+            "en": "Leave empty for all.",
+            "fr": "Laissez vide pour tout.",
+            "de": "Leer lassen für alles.",
+            "es": "Déjelo vacío para todo."
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "filter-replacement",
+              "label": {
+                "en": "Filter to replace",
+                "fr": "Filtre à remplacer",
+                "de": "Filter wechseln",
+                "es": "Filtro por cambiar"
+              }
+            },
+            {
+              "value": "pre-filter-cleaning",
+              "label": {
+                "en": "Pre-filter to clean",
+                "fr": "Pré-filtre à nettoyer",
+                "de": "Vorfilter reinigen",
+                "es": "Prefiltro por limpiar"
+              }
+            },
+            {
+              "value": "fault",
+              "label": {
+                "en": "Fault reported by the purifier",
+                "fr": "Panne signalée par le purificateur",
+                "de": "Vom Luftreiniger gemeldete Störung",
+                "es": "Avería indicada por el purificador"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "item",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Item (filter-replacement, fault...)",
+            "fr": "Élément (filter-replacement, fault…)",
+            "de": "Element (filter-replacement, fault…)",
+            "es": "Elemento (filter-replacement, fault…)"
+          }
+        },
+        {
+          "key": "message",
+          "type": "string",
+          "label": {
+            "en": "Ready-made message",
+            "fr": "Message prêt à envoyer",
+            "de": "Fertige Meldung",
+            "es": "Mensaje listo"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "boost",
+      "label": {
+        "en": "Boost the purifier",
+        "fr": "Booster le purificateur",
+        "de": "Luftreiniger boosten",
+        "es": "Impulsar el purificador"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Runs the purifier in turbo for a while, then puts it back in its previous mode and speed (or off), unless someone changed it meanwhile.",
+        "fr": "Passe le purificateur en turbo un moment, puis le remet dans son mode et sa vitesse d'avant (ou éteint), sauf si quelqu'un l'a changé entre-temps.",
+        "de": "Lässt den Luftreiniger eine Weile im Turbo laufen und stellt dann Modus und Stufe von vorher wieder her (oder aus), außer jemand hat ihn inzwischen geändert.",
+        "es": "Pone el purificador en turbo un tiempo y luego le devuelve su modo y velocidad anteriores (o apagado), salvo si alguien lo ha cambiado mientras tanto."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Purifier",
+            "fr": "Purificateur",
+            "de": "Luftreiniger",
+            "es": "Purificador"
+          },
           "required": true
+        },
+        {
+          "key": "minutes",
+          "type": "number",
+          "label": {
+            "en": "Duration (minutes)",
+            "fr": "Durée (minutes)",
+            "de": "Dauer (Minuten)",
+            "es": "Duración (minutos)"
+          },
+          "required": true,
+          "default": 30,
+          "min": 5,
+          "max": 240
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "until",
+          "type": "string",
+          "label": {
+            "en": "End of the boost (ISO date)",
+            "fr": "Fin du boost (date ISO)",
+            "de": "Ende des Boosts (ISO-Datum)",
+            "es": "Fin del impulso (fecha ISO)"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "purifier",
+      "label": {
+        "en": "Rabbit Air purifier",
+        "fr": "Purificateur Rabbit Air",
+        "de": "Rabbit-Air-Luftreiniger",
+        "es": "Purificador Rabbit Air"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Air quality, filter, boost and one-tap modes.",
+        "fr": "Qualité de l'air, filtre, boost et modes en un geste.",
+        "de": "Luftqualität, Filter, Boost und Modi mit einem Tipp.",
+        "es": "Calidad del aire, filtro, impulso y modos en un toque."
+      },
+      "icon": "wind",
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Purifier",
+            "fr": "Purificateur",
+            "de": "Luftreiniger",
+            "es": "Purificador"
+          },
+          "required": true
+        },
+        {
+          "key": "boost_minutes",
+          "type": "select",
+          "label": {
+            "en": "Boost button duration",
+            "fr": "Durée du bouton Boost",
+            "de": "Dauer der Boost-Taste",
+            "es": "Duración del botón de impulso"
+          },
+          "required": false,
+          "default": "30",
+          "options": [
+            {
+              "value": "15",
+              "label": {
+                "en": "15 minutes",
+                "fr": "15 minutes",
+                "de": "15 Minuten",
+                "es": "15 minutos"
+              }
+            },
+            {
+              "value": "30",
+              "label": {
+                "en": "30 minutes",
+                "fr": "30 minutes",
+                "de": "30 Minuten",
+                "es": "30 minutos"
+              }
+            },
+            {
+              "value": "60",
+              "label": {
+                "en": "60 minutes",
+                "fr": "60 minutes",
+                "de": "60 Minuten",
+                "es": "60 minutos"
+              }
+            }
+          ]
+        },
+        {
+          "key": "hide",
+          "type": "multi_select",
+          "label": {
+            "en": "Hide buttons",
+            "fr": "Masquer des boutons",
+            "de": "Tasten ausblenden",
+            "es": "Ocultar botones"
+          },
+          "required": false,
+          "default": [],
+          "options": [
+            {
+              "value": "presets",
+              "label": {
+                "en": "Auto and Silent",
+                "fr": "Auto et Silencieux",
+                "de": "Automatik und Leise",
+                "es": "Automático y Silencioso"
+              }
+            },
+            {
+              "value": "boost",
+              "label": {
+                "en": "Boost",
+                "fr": "Boost",
+                "de": "Boost",
+                "es": "Impulso"
+              }
+            },
+            {
+              "value": "power",
+              "label": {
+                "en": "Turn on / off",
+                "fr": "Allumer / éteindre",
+                "de": "Ein / aus",
+                "es": "Encender / apagar"
+              }
+            }
+          ]
+        }
+      ],
+      "action_timeout_seconds": 30
     }
   ]
 }

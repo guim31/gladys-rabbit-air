@@ -1,45 +1,87 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
+// Integration configuration: defaults (they mirror the `default` values of the
+// manifest `config_schema`, see test/manifest.test.js) and normalization, so
+// the rest of the code never deals with strings, blanks or `undefined`.
 //
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// Up to three purifiers, each an address and its access token (a `secret`
+// field, never logged).
 // -----------------------------------------------------------------------------
 
-// Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
+import { RABBIT_PORT, isToken } from './rabbit/protocol.js';
+
+export const LANGUAGES = ['en', 'fr', 'de', 'es'];
+
+export const SLOTS = [1, 2, 3];
+
+// Seconds between two reads of every purifier (`poll_interval` options).
+export const POLL_INTERVALS = [10, 15, 30, 60, 120];
+
 export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+  purifier_1_host: '',
+  purifier_2_host: '',
+  purifier_3_host: '',
+  poll_interval: '30',
+  language: 'fr',
+};
+
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/;
+
+/**
+ * An IPv4 address, with an optional port (a test device). Null when invalid.
+ * @param {unknown} raw
+ * @returns {{ host: string, port: number } | null}
+ */
+export function parseHost(raw) {
+  const match = typeof raw === 'string' ? raw.trim().match(IPV4) : null;
+  if (!match || !match.slice(1, 5).every((part) => Number(part) <= 255)) {
+    return null;
+  }
+  const port = match[5] === undefined ? RABBIT_PORT : Number(match[5]);
+  if (port < 1 || port > 65535) {
+    return null;
+  }
+  // Leading zeros would make another string for the same address.
+  return { host: match.slice(1, 5).map(Number).join('.'), port };
+}
+
+const pick = (value, allowed, fallback) => {
+  const number = Number(value);
+  return allowed.includes(number) ? number : Number(fallback);
 };
 
 /**
- * Merge the user config with the defaults.
- * @param {Record<string, unknown>} raw config returned by the SDK
+ * @param {Record<string, unknown>} raw the configuration returned by the SDK
+ * @returns {{ purifiers: Array<{ slot: number, host: string, port: number, token: string }>,
+ *   problems: Array<{ slot: number, problem: 'host' | 'token' }>, pollSeconds: number,
+ *   language: string }}
  */
 export function normalizeConfig(raw = {}) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const purifiers = [];
+  const problems = [];
+  for (const slot of SLOTS) {
+    const hostText = String(source[`purifier_${slot}_host`] ?? '').trim();
+    const token = String(source[`purifier_${slot}_token`] ?? '')
+      .trim()
+      .replace(/[\s-]/g, '');
+    if (!hostText && !token) {
+      continue;
+    }
+    const address = parseHost(hostText);
+    if (!address) {
+      problems.push({ slot, problem: 'host' });
+    } else if (!isToken(token)) {
+      problems.push({ slot, problem: 'token' });
+    } else if (
+      !purifiers.some((known) => known.host === address.host && known.port === address.port)
+    ) {
+      purifiers.push({ slot, ...address, token: token.toLowerCase() });
+    }
+  }
   return {
-    ...DEFAULT_CONFIG,
-    ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    purifiers,
+    problems,
+    pollSeconds: pick(source.poll_interval, POLL_INTERVALS, DEFAULT_CONFIG.poll_interval),
+    language: LANGUAGES.includes(source.language) ? source.language : DEFAULT_CONFIG.language,
   };
 }
