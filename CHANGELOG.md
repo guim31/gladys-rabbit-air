@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
 ### Added
 
 - Rabbit Air purifiers on the local network (encrypted UDP protocol, port 9009, with the access token of the
@@ -26,4 +28,5 @@ the notes of the version's GitHub Release.
 - "Check the purifiers" button in the configuration, with the reason for each purifier that does not answer.
 - Documentation in English, French, German and Spanish.
 
-[Unreleased]: https://github.com/guim31/gladys-rabbit-air/commits/main
+[Unreleased]: https://github.com/guim31/gladys-rabbit-air/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-rabbit-air/releases/tag/v1.0.0
